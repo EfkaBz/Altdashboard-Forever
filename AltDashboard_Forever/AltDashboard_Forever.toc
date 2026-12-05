@@ -2,7 +2,7 @@
 ## Title: Alt Dashboard (Forever)
 ## Notes: One view of all your alts: level, professions, cooldowns, gold, reputations and lockouts
 ## Author: Daeler
-## Version: 1.3.0
+## Version: 1.3.1
 ## IconTexture: Interface\AddOns\AltDashboard_Forever\media\icon
 ## X-Category: Inventory
 ## Category: Daeler Addons
