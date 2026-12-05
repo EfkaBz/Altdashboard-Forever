@@ -11,8 +11,10 @@ ns.PAGES = {} -- tabs, filled by the page modules: { key, label, build(parent) -
 UI.WIDTH, UI.HEIGHT = 1000, 700
 UI.CONTENT_W = UI.WIDTH - 60 - 24 -- page area minus the panel insets and the scroll bar
 
--- old parchment helper: text is light on the dark theme now, kept for the page modules
+-- text written straight on the page background: dark ink on the parchment (Blizzard Forever theme),
+-- muted grey on the navy window
 function UI.Ink(fs)
+  if S.BLIZZARD then return S.Ink(fs) end
   fs:SetTextColor(S.Color(C.muted))
   return fs
 end
@@ -83,7 +85,8 @@ function UI.HeaderBar(box, width, height)
   bar:SetSize(width or UI.CONTENT_W, height)
   local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 2)
   bg:SetAllPoints()
-  S.Gradient(bg, { C.head[1], C.head[2], C.head[3], 0.9 }, { C.head[1], C.head[2], C.head[3], 0.4 })
+  if S.BLIZZARD then bg:SetColorTexture(S.Color(C.head))
+  else S.Gradient(bg, { C.head[1], C.head[2], C.head[3], 0.9 }, { C.head[1], C.head[2], C.head[3], 0.4 }) end
   local rule = S.Rule(bar, C.ring, 0.7)
   rule:SetPoint("BOTTOMLEFT")
   rule:SetPoint("BOTTOMRIGHT")

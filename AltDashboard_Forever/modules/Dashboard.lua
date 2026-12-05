@@ -579,7 +579,7 @@ end
 local function showPage(tab, animate)
   local pageFrame = tab.frame
   pageFrame:Show()
-  if not animate then return end
+  if not animate or S.BLIZZARD then return end -- Blizzard Forever theme: pages switch instantly
   pageFrame:SetAlpha(0)
   S.Tween(pageFrame, { dur = 0.28, from = 10, to = 0, set = function(v, pr)
     pageFrame:SetAlpha(pr)
@@ -593,6 +593,7 @@ end
 -- the tab marker slides under the active tab
 local function moveMarker(tab, instant)
   local m = frame.marker
+  if not m then return end -- Blizzard Forever theme: icon tabs, no marker
   local x0, w0 = m.x or 0, m.w or 0
   local x1, w1 = tab.x, tab:GetWidth()
   local function place(px, pw)
@@ -647,7 +648,7 @@ end
 -- Window -----------------------------------------------------------------
 local TAB_ICONS = {
   overview = "INV_Misc_Book_11", reps = "Ability_Warrior_BattleShout", weekly = "INV_Misc_Note_01",
-  search = "INV_Misc_Bag_08", gold = "INV_Misc_Coin_01",
+  search = "INV_Misc_Bag_08", gold = "INV_Misc_Coin_01", books = "INV_Misc_Book_09",
 }
 
 local function createTab(parent, page)
@@ -688,79 +689,139 @@ local function createTab(parent, page)
   return tab
 end
 
+-- Blizzard Forever theme: icon tabs under the title, like the spellbook
+local function createIconTab(parent, page)
+  local tab = CreateFrame("CheckButton", nil, parent)
+  tab.page = page
+  tab:SetSize(34, 34)
+  local tex = tab:CreateTexture(nil, "ARTWORK")
+  tex:SetAllPoints()
+  tex:SetTexture(icon(TAB_ICONS[page.key] or "INV_Misc_QuestionMark"))
+  local border = tab:CreateTexture(nil, "OVERLAY")
+  border:SetPoint("TOPLEFT", -3, 3)
+  border:SetPoint("BOTTOMRIGHT", 3, -3)
+  border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+  border:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+  tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  tab:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
+  tab:GetCheckedTexture():SetBlendMode("ADD")
+  function tab:SetActive(on)
+    self.active = on
+    self:SetChecked(on)
+  end
+  tab:SetScript("OnClick", function(self)
+    if ns.db.tab == page.key then self:SetChecked(true) return end
+    ns.db.tab = page.key
+    ns.RefreshDashboard()
+  end)
+  tab:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(L[page.label])
+    GameTooltip:Show()
+  end)
+  tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return tab
+end
+
+local function searchChanged(self, user)
+  if not user then return end
+  ns.db.tab = "search"
+  ns.RefreshDashboard()
+  if ns.SetSearchText then ns.SetSearchText(self:GetText()) end
+end
+
+-- title (portrait frame), icon tabs, search box
+local function createBlizzardHeader(f)
+  local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+  S.WindowTitle(f, "Alt Dashboard (Forever)  |cff9d9d9dv" .. (getMeta(ADDON, "Version") or "?") .. "|r")
+  S.Draggable(f, f)
+  f.tabs = {}
+  for i, page in ipairs(ns.PAGES) do
+    local tab = createIconTab(f, page)
+    tab:SetPoint("TOPLEFT", 70 + (i - 1) * 42, -26)
+    f.tabs[#f.tabs + 1] = tab
+  end
+  local search = S.EditBox(f, 226, 20, L["Search items, recipes"])
+  search:SetPoint("TOPRIGHT", -40, -34)
+  search:HookScript("OnTextChanged", searchChanged)
+end
+
 local function create()
+  local blizz = S.BLIZZARD
   local f = S.Window("AltDashboardForeverFrame", UIParent, WIDTH, HEIGHT, 14)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetToplevel(true)
   tinsert(UISpecialFrames, f:GetName()) -- close with Escape
 
-  -- title bar (drag handle)
-  local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", 1, -1)
-  bar:SetPoint("TOPRIGHT", -1, -1)
-  bar:SetHeight(48)
-  S.Draggable(f, bar)
+  -- vertical layout: the spellbook frame has a shorter header
+  local Y = blizz and { cards = -70, title = -134, area = -162 } or { cards = -100, title = -170, area = -196 }
 
-  local logo = S.Icon(bar, 32, ns.ADDON_ICON)
-  logo.tex:SetTexCoord(0, 1, 0, 1)
-  logo:SetPoint("LEFT", 14, -1)
-  logo:SetBorderColor(S.Color(C.gold, 0.7))
-  local title = S.Text(bar, 17, "gold")
-  title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 11, 0)
-  title:SetText("Alt Dashboard")
-  local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-  local sub = S.Text(bar, 10, "muted")
-  sub:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 11, 1)
-  sub:SetText(S.Hex(C.accent) .. "FOREVER|r   v" .. (getMeta(ADDON, "Version") or "?"))
+  if blizz then
+    createBlizzardHeader(f)
+  else
+    -- title bar (drag handle)
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", 1, -1)
+    bar:SetPoint("TOPRIGHT", -1, -1)
+    bar:SetHeight(48)
+    S.Draggable(f, bar)
 
-  f.close = S.CloseButton(f, function() S.Close(f) end)
-  f.close:SetPoint("TOPRIGHT", -12, -13)
-  f.close:SetFrameLevel(bar:GetFrameLevel() + 5)
+    local logo = S.Icon(bar, 32, ns.ADDON_ICON)
+    logo.tex:SetTexCoord(0, 1, 0, 1)
+    logo:SetPoint("LEFT", 14, -1)
+    logo:SetBorderColor(S.Color(C.gold, 0.7))
+    local title = S.Text(bar, 17, "gold")
+    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 11, 0)
+    title:SetText("Alt Dashboard")
+    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local sub = S.Text(bar, 10, "muted")
+    sub:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 11, 1)
+    sub:SetText(S.Hex(C.accent) .. "FOREVER|r   v" .. (getMeta(ADDON, "Version") or "?"))
 
-  -- search box (top right): opens the Search tab
-  local search = S.EditBox(f, 240, 24, L["Search items, recipes"])
-  search:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
-  search:SetFrameLevel(bar:GetFrameLevel() + 5)
-  search:HookScript("OnTextChanged", function(self, user)
-    if not user then return end
-    ns.db.tab = "search"
-    ns.RefreshDashboard()
-    if ns.SetSearchText then ns.SetSearchText(self:GetText()) end
-  end)
+    f.close = S.CloseButton(f, function() S.Close(f) end)
+    f.close:SetPoint("TOPRIGHT", -12, -13)
+    f.close:SetFrameLevel(bar:GetFrameLevel() + 5)
 
-  local rule = S.Rule(f, C.ring, 0.5)
-  rule:SetPoint("TOPLEFT", 16, -49)
-  rule:SetPoint("TOPRIGHT", -16, -49)
+    -- search box (top right): opens the Search tab
+    local search = S.EditBox(f, 240, 24, L["Search items, recipes"])
+    search:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
+    search:SetFrameLevel(bar:GetFrameLevel() + 5)
+    search:HookScript("OnTextChanged", searchChanged)
 
-  -- tabs + sliding marker
-  f.tabBar = CreateFrame("Frame", nil, f)
-  f.tabBar:SetPoint("TOPLEFT", 24, -54)
-  f.tabBar:SetPoint("TOPRIGHT", -24, -54)
-  f.tabBar:SetHeight(34)
-  local base = f.tabBar:CreateTexture(nil, "BACKGROUND")
-  base:SetPoint("BOTTOMLEFT"); base:SetPoint("BOTTOMRIGHT"); base:SetHeight(1)
-  base:SetColorTexture(S.Color(C.trim))
-  f.marker = CreateFrame("Frame", nil, f.tabBar)
-  f.marker:SetHeight(2)
-  local mline = f.marker:CreateTexture(nil, "OVERLAY")
-  mline:SetAllPoints()
-  S.Gradient(mline, { C.accent[1], C.accent[2], C.accent[3], 0.3 }, C.accent, true)
-  local mglow = f.marker:CreateTexture(nil, "ARTWORK")
-  mglow:SetTexture(S.MEDIA .. "Glow")
-  mglow:SetBlendMode("ADD")
-  mglow:SetPoint("BOTTOMLEFT", 0, -6)
-  mglow:SetPoint("TOPRIGHT", 0, 8)
-  mglow:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+    local rule = S.Rule(f, C.ring, 0.5)
+    rule:SetPoint("TOPLEFT", 16, -49)
+    rule:SetPoint("TOPRIGHT", -16, -49)
 
-  f.tabs = {}
-  local x = 0
-  for _, page in ipairs(ns.PAGES) do
-    local tab = createTab(f.tabBar, page)
-    tab:SetPoint("BOTTOMLEFT", x, 0)
-    tab.x = x
-    x = x + tab:GetWidth() + 4
-    f.tabs[#f.tabs + 1] = tab
+    -- tabs + sliding marker
+    f.tabBar = CreateFrame("Frame", nil, f)
+    f.tabBar:SetPoint("TOPLEFT", 24, -54)
+    f.tabBar:SetPoint("TOPRIGHT", -24, -54)
+    f.tabBar:SetHeight(34)
+    local base = f.tabBar:CreateTexture(nil, "BACKGROUND")
+    base:SetPoint("BOTTOMLEFT"); base:SetPoint("BOTTOMRIGHT"); base:SetHeight(1)
+    base:SetColorTexture(S.Color(C.trim))
+    f.marker = CreateFrame("Frame", nil, f.tabBar)
+    f.marker:SetHeight(2)
+    local mline = f.marker:CreateTexture(nil, "OVERLAY")
+    mline:SetAllPoints()
+    S.Gradient(mline, { C.accent[1], C.accent[2], C.accent[3], 0.3 }, C.accent, true)
+    local mglow = f.marker:CreateTexture(nil, "ARTWORK")
+    mglow:SetTexture(S.MEDIA .. "Glow")
+    mglow:SetBlendMode("ADD")
+    mglow:SetPoint("BOTTOMLEFT", 0, -6)
+    mglow:SetPoint("TOPRIGHT", 0, 8)
+    mglow:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+
+    f.tabs = {}
+    local x = 0
+    for _, page in ipairs(ns.PAGES) do
+      local tab = createTab(f.tabBar, page)
+      tab:SetPoint("BOTTOMLEFT", x, 0)
+      tab.x = x
+      x = x + tab:GetWidth() + 4
+      f.tabs[#f.tabs + 1] = tab
+    end
   end
 
   -- summary cards
@@ -772,27 +833,35 @@ local function create()
     card(f, "INV_Scroll_03", L["Tasks this week"]),
   }
   for i, cd in ipairs(f.cards) do
-    cd:SetPoint("TOPLEFT", 30 + (i - 1) * (cw + 12), -100)
+    cd:SetPoint("TOPLEFT", 30 + (i - 1) * (cw + 12), Y.cards)
     cd:SetWidth(cw)
   end
 
-  -- page title + realm filter
-  f.pageTitle = S.Text(f, 16, "gold")
-  f.pageTitle:SetPoint("TOPLEFT", 32, -170)
+  -- page title + realm filter (Blizzard Forever: book font, ink on the parchment)
+  if blizz then
+    f.pageTitle = f:CreateFontString(nil, "OVERLAY", "QuestFont_Huge")
+    S.Ink(f.pageTitle)
+    f.pageTitle:SetJustifyH("LEFT")
+  else
+    f.pageTitle = S.Text(f, 16, "gold")
+  end
+  f.pageTitle:SetPoint("TOPLEFT", 32, Y.title)
   f.realmOnly = UI.Check(f, L["Current realm only"], function(self)
     ns.db.currentRealmOnly = self:GetChecked() or nil
     ns.RefreshAll()
   end)
-  f.realmOnly:SetPoint("TOPRIGHT", -40 - f.realmOnly.text:GetStringWidth(), -170)
+  f.realmOnly:SetPoint("TOPRIGHT", -40 - f.realmOnly.text:GetStringWidth(), Y.title + (blizz and 4 or 0))
 
   f.pageArea = CreateFrame("Frame", nil, f)
-  f.pageArea:SetPoint("TOPLEFT", 30, -196)
+  f.pageArea:SetPoint("TOPLEFT", 30, Y.area)
   f.pageArea:SetPoint("BOTTOMRIGHT", -30, 52)
 
-  -- footer: options, language, refresh
-  local foot = S.Rule(f, C.ring, 0.35)
-  foot:SetPoint("BOTTOMLEFT", 16, 44)
-  foot:SetPoint("BOTTOMRIGHT", -16, 44)
+  -- footer: options, theme, language, refresh
+  if not blizz then
+    local foot = S.Rule(f, C.ring, 0.35)
+    foot:SetPoint("BOTTOMLEFT", 16, 44)
+    foot:SetPoint("BOTTOMRIGHT", -16, 44)
+  end
 
   f.minimap = UI.Check(f, L["Minimap button"], function(self)
     ns.db.hideMinimap = not self:GetChecked() or nil
@@ -800,11 +869,11 @@ local function create()
   end)
   f.minimap:SetPoint("BOTTOMLEFT", 32, 16)
   f.miniCheck = UI.Check(f, L["Compact window"], function(self) ns.SetMiniShown(self:GetChecked()) end)
-  f.miniCheck:SetPoint("LEFT", f.minimap.text, "RIGHT", 24, 0)
+  f.miniCheck:SetPoint("LEFT", f.minimap.text, "RIGHT", 18, 0)
 
   -- item tooltip options, in a small menu (alts that own the item, quest of the item)
-  local tips = S.Button(f, L["Tooltips"], 120, 22)
-  tips:SetPoint("LEFT", f.miniCheck.text, "RIGHT", 24, 0)
+  local tips = S.Button(f, L["Tooltips"], 110, 22)
+  tips:SetPoint("LEFT", f.miniCheck.text, "RIGHT", 18, 0)
   tips.text:ClearAllPoints()
   tips.text:SetPoint("LEFT", 9, 0)
   local chev = S.Chevron(tips, 8, C.gold)
@@ -819,6 +888,24 @@ local function create()
     }, self, 200)
   end)
 
+  -- window theme: Forever (default, custom skin) or Blizzard Forever (the game's frames, parchment)
+  local themes = { { "forever", L["Default"] }, { "blizzard", "Blizzard Forever" } }
+  local theme = S.Dropdown(f, themes, 145, function() return ns.db.theme or "forever" end, function(value)
+    if (ns.db.theme or "forever") == value then return end
+    S.Dialog({
+      text = L["The interface will be reloaded to apply the theme."],
+      onAccept = function() ns.db.theme = value ~= "forever" and value or nil; ReloadUI() end,
+    })
+  end)
+  theme:SetPoint("LEFT", tips, "RIGHT", blizz and -4 or 12, blizz and -2 or 0)
+  local themeHover = theme.hoverTarget or theme
+  themeHover:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(L["Window theme"])
+    GameTooltip:Show()
+  end)
+  themeHover:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
   local refresh = UI.Button(f, L["Refresh"], 110, function() ns.ScanAll() end, true)
   refresh:SetPoint("BOTTOMRIGHT", -30, 12)
 
@@ -831,10 +918,11 @@ local function create()
       onAccept = function() ns.db.lang = value; ReloadUI() end,
     })
   end)
-  lang:SetPoint("RIGHT", refresh, "LEFT", -10, 0)
+  lang:SetPoint("RIGHT", refresh, "LEFT", blizz and 6 or -10, blizz and -2 or 0)
   local langLabel = S.Text(f, 11, "muted")
-  langLabel:SetPoint("RIGHT", lang, "LEFT", -8, 0)
+  langLabel:SetPoint("RIGHT", lang, "LEFT", blizz and 10 or -8, blizz and 2 or 0)
   langLabel:SetText(L["Language"])
+  UI.Ink(langLabel)
 
   -- timers tick while the window is open
   local elapsed = 0

@@ -19,7 +19,7 @@ local function createRow(p, i)
   row.bar:SetPoint("LEFT", 165, 0)
   row.gold = UI.Text(row, "GameFontHighlightSmall", "LEFT", 326, 0, 100)
   row.played = UI.Text(row, "GameFontHighlightSmall", "LEFT", 430, 0, 70)
-  UI.Ink(row.played)
+  row.played:SetTextColor(S.Color(C.muted))
   return row
 end
 

@@ -19,6 +19,9 @@ end
 -- Quest log cache ---------------------------------------------------------
 -- byQuest[questID] = { title, complete }; byItem[item name] = { {questID, have, need} }
 local byQuest, byItem, dirty = {}, {}, true
+-- tooltip lines per item: the game refreshes a hovered item tooltip several times a second,
+-- so the lines are computed once and kept until the quest log changes
+local cache = {}
 
 local function numEntries()
   if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then return C_QuestLog.GetNumQuestLogEntries() end
@@ -55,6 +58,7 @@ end
 
 local function rebuild()
   dirty = false
+  wipe(cache)
   wipe(byQuest)
   wipe(byItem)
   for i = 1, numEntries() do
@@ -103,10 +107,8 @@ end
 -- the database links an item to every version of its quests (other faction, other classes,
 -- removed quests): keep the ones this character can do
 local band = bit and bit.band
-local function doable(questID)
-  if byQuest[questID] then return true end
-  local db = questieDB()
-  if not db then return true end
+local doableCache = {} -- race / class never change during a session
+local function checkDoable(db, questID)
   if db.Quest.Exists then
     local ok, exists = pcall(db.Quest.Exists, questID)
     if ok and not exists then return false end
@@ -121,12 +123,24 @@ local function doable(questID)
   return true
 end
 
+local function doable(questID)
+  if byQuest[questID] then return true end
+  local db = questieDB()
+  if not db then return true end
+  local v = doableCache[questID]
+  if v == nil then
+    v = checkDoable(db, questID)
+    doableCache[questID] = v
+  end
+  return v
+end
+
 -- Full index of the quest database -------------------------------------------
 -- index[itemID] = { questID, ... }: every quest that asks for the item (objective), needs it
 -- (required source item) or hands it out (source item). Built once, a few hundred quests per
 -- frame, so the game never stalls.
 local index, indexState = {}, nil -- nil: not started, "building", "done"
-local CHUNK = 250
+local BUDGET_MS, CHUNK = 3, 40 -- time budget per frame (CHUNK quests when the timer is missing)
 
 local function link(itemID, questID)
   if type(itemID) ~= "number" then return end
@@ -158,11 +172,24 @@ local function buildIndex()
   if not ok or type(ids) ~= "table" then return end
   indexState = "building"
   local i = 1
+  local clock = debugprofilestop
   local function step()
-    local last = math.min(#ids, i + CHUNK - 1)
-    for k = i, last do indexQuest(db, ids[k]) end
-    i = last + 1
-    if i > #ids then indexState = "done" else C_Timer.After(0, step) end
+    local start, n = clock and clock(), 0
+    while i <= #ids do
+      indexQuest(db, ids[i])
+      i, n = i + 1, n + 1
+      if clock then
+        if clock() - start >= BUDGET_MS then break end
+      elseif n >= CHUNK then
+        break
+      end
+    end
+    if i > #ids then
+      indexState = "done"
+      wipe(cache) -- "still loading" lines are stale now
+    else
+      C_Timer.After(0, step)
+    end
   end
   step()
 end
@@ -180,7 +207,7 @@ local function questName(questID)
   local name = dbQuest(questID, "name")
   if type(name) == "string" and name ~= "" then return name end
   if C_QuestLog and C_QuestLog.RequestLoadQuestByID then pcall(C_QuestLog.RequestLoadQuestByID, questID) end
-  return L["Quest #%d"]:format(questID)
+  return L["Quest #%d"]:format(questID), true -- placeholder: the name is still loading
 end
 
 -- /alts quest <item link or id>: prints what each source knows about the item
@@ -235,15 +262,17 @@ local function status(questID, objective)
   return GREY .. L["Not done yet"] .. "|r"
 end
 
-function ns.AddQuestItemInfo(tooltip, itemID)
-  if not itemID or not ns.db or ns.db.noQuestTooltip then return end
-  if dirty then rebuild() end
-
+-- lines to add for an item: { {left, right?} }, and whether they can be cached
+-- (not when a name or the quest database is still loading)
+local function compute(tooltip, itemID)
+  local out, final = {}, true
+  local function line(left, right) out[#out + 1] = { left, right } end
   -- the name shown in the tooltip is always loaded; the item cache may not be yet
   local name = tooltip.GetItem and tooltip:GetItem()
   if not name or name == "" then
     name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)) or ns.GetItemInfo(itemID)
   end
+  if not name then final = false end
   local classID = itemInfoInstant and select(6, itemInfoInstant(itemID))
   local isQuestItem = classID == QUEST_CLASS
 
@@ -269,7 +298,9 @@ function ns.AddQuestItemInfo(tooltip, itemID)
       if onQuest then
         local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q)
         local complete = C_QuestLog and C_QuestLog.IsComplete and C_QuestLog.IsComplete(q)
-        byQuest[q] = { title = (title and title ~= "") and title or questName(q), complete = complete }
+        local qname, loading = questName(q)
+        if loading then final = false end
+        byQuest[q] = { title = (title and title ~= "") and title or qname, complete = complete }
       end
     end
     if byQuest[q] then
@@ -295,15 +326,15 @@ function ns.AddQuestItemInfo(tooltip, itemID)
   end
   if starts then add(starts) end
 
-  if #order == 0 and not isQuestItem then return end
+  if #order == 0 and not isQuestItem then return out, final end
 
-  tooltip:AddLine(" ")
+  line(" ")
   if #order == 0 then
     -- a quest item no quest of the log or of the database knows about
     local why = indexState == "building" and L["quest database still loading..."] or L["no quest in your log uses it"]
-    tooltip:AddLine(GOLD .. L["Quest item"] .. "|r  " .. GREY .. why .. "|r", 1, 1, 1, true)
-    tooltip:Show()
-    return
+    if indexState == "building" then final = false end
+    line(GOLD .. L["Quest item"] .. "|r  " .. GREY .. why .. "|r")
+    return out, final
   end
 
   -- current quests first, then the others
@@ -318,16 +349,35 @@ function ns.AddQuestItemInfo(tooltip, itemID)
     elseif not isCompleted(questID) then pending = true end
     if i <= MAX_QUESTS then
       local prefix = questID == starts and L["Starts:"] or L["Quest:"]
-      tooltip:AddDoubleLine(GOLD .. prefix .. "|r " .. WHITE .. questName(questID) .. "|r", status(questID, objectiveOf[questID]))
+      local qname, loading = questName(questID)
+      if loading then final = false end
+      line(GOLD .. prefix .. "|r " .. WHITE .. qname .. "|r", status(questID, objectiveOf[questID]))
     end
   end
   if #order > MAX_QUESTS then
-    tooltip:AddLine(GREY .. L["and %d more quests"]:format(#order - MAX_QUESTS) .. "|r")
+    line(GREY .. L["and %d more quests"]:format(#order - MAX_QUESTS) .. "|r")
   end
 
   -- verdict: every quest done and none in the log -> the item is useless
   if not inLog and not pending then
-    tooltip:AddLine(RED .. L["Quest completed: you can throw this item away"] .. "|r", 1, 1, 1, true)
+    line(RED .. L["Quest completed: you can throw this item away"] .. "|r")
+  end
+  if indexState == "building" then final = false end
+  return out, final
+end
+
+function ns.AddQuestItemInfo(tooltip, itemID)
+  if not itemID or not ns.db or ns.db.noQuestTooltip then return end
+  if dirty then rebuild() end
+  local out = cache[itemID]
+  if not out then
+    local final
+    out, final = compute(tooltip, itemID)
+    if final then cache[itemID] = out end
+  end
+  if #out == 0 then return end
+  for _, l in ipairs(out) do
+    if l[2] then tooltip:AddDoubleLine(l[1], l[2]) else tooltip:AddLine(l[1], 1, 1, 1, true) end
   end
   tooltip:Show()
 end

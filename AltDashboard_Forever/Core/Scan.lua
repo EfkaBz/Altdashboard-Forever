@@ -27,7 +27,11 @@ local function scanBasics(c)
   -- the surname can arrive after login: never replace a full name by the bare first name
   local name = ns.FullName("player")
   if not c.name or #name >= #c.name or not c.name:find(name, 1, true) then c.name = name end
-  c.realm = GetRealmName()
+  -- GetRealmName() can be empty on WoW Forever: try the other APIs, never erase a known name
+  local realm = GetRealmName and GetRealmName() or ""
+  if realm == "" and GetNormalizedRealmName then realm = GetNormalizedRealmName() or "" end
+  if realm == "" and UnitFullName then realm = select(2, UnitFullName("player")) or "" end
+  if realm ~= "" then c.realm = realm end
   c.mailName = UnitName("player") -- the name to write in the mail "To" field
   c.className, c.class = UnitClass("player")
   c.faction = UnitFactionGroup("player")
@@ -53,6 +57,7 @@ end
 local function isRiding(name)
   return name:find("Riding") or name:find("Horsemanship") or name:find("Piloting")
     or name:find("^Monte") or name:find("quitation") or name:find("Pilotage")
+    or name:find("quitaci") or name:find("Reiten") or name:find("Cavalga") or name:find("^Monta")
 end
 
 -- average item level (shirt and tabard ignored) and lowest durability
@@ -117,9 +122,12 @@ local function findAlt(recipient)
   local name, realm = strsplit("-", strtrim(recipient or ""), 2)
   name = norm(name)
   if name == "" then return end
-  local wantRealm = norm(realm and realm ~= "" and realm or GetRealmName())
+  local wantRealm = realm and realm ~= "" and norm(realm)
+  local myRealm = ns.RealmId(ns.me)
   for key, c in pairs(ns.db.chars) do
-    if key ~= ns.me and norm(c.realm) == wantRealm then
+    local sameRealm
+    if wantRealm then sameRealm = norm(c.realm) == wantRealm else sameRealm = ns.RealmId(key) == myRealm end
+    if key ~= ns.me and sameRealm then
       local full = c.name or ""
       if name == norm(c.mailName) or name == norm(full) or name == norm(full:match("^(%S+)")) then return c end
     end
@@ -195,10 +203,13 @@ end
 local function scanSkills(c)
   local prof, sec, riding = {}, {}, false
   local seen = {}
-  local function add(name, rank, maxRank)
+  local function add(name, rank, maxRank, skillLineID)
     -- C_SkillInfo (WoW Forever) can list the same skill twice: keep each name once
     if not name or seen[name] then return end
     seen[name] = true
+    -- known by its skill line ID (any language): make sure the name is recognized
+    local byId = skillLineID and ns.SKILL_ICONS[skillLineID]
+    if byId and not byId.list[name] then byId.list[name] = byId.icon end
     if ns.PROFESSIONS[name] then
       prof[#prof + 1] = { name = name, rank = rank, max = maxRank, icon = ns.PROFESSIONS[name] }
     elseif ns.SECONDARY[name] then
@@ -221,7 +232,8 @@ local function scanSkills(c)
     for i = 1, SI.GetNumSkillLines() or 0 do
       local s = SI.GetSkillLineInfo(i)
       if s and not s.isHeader then
-        add(s.name, s.rank or 0, s.maxRank or s.max or s.skillMaxRank or 0)
+        add(s.name or s.skillName, s.rank or s.skillRank or 0, s.maxRank or s.max or s.skillMaxRank or 0,
+          s.skillLineID or s.skillLine)
       end
     end
   elseif GetNumSkillLines and GetSkillLineInfo then
@@ -234,8 +246,8 @@ local function scanSkills(c)
     riding = nil
     for _, idx in pairs({ GetProfessions() }) do
       if idx then
-        local name, _, rank, maxRank = GetProfessionInfo(idx)
-        add(name, rank, maxRank)
+        local name, _, rank, maxRank, _, _, skillLine = GetProfessionInfo(idx)
+        add(name, rank, maxRank, skillLine)
       end
     end
   else

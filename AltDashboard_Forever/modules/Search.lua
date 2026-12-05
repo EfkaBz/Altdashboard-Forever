@@ -26,7 +26,7 @@ local function createRow(p, i)
   row.icon = row.iconFrame.tex
   row.name = UI.Text(row, "GameFontNormal", "TOPLEFT", 40, -3, 330)
   row.sub = UI.Text(row, "GameFontHighlightSmall", "BOTTOMLEFT", 40, 3, 330)
-  UI.Ink(row.sub)
+  row.sub:SetTextColor(ns.Skin.Color(ns.Skin.C.muted))
   row.owners = UI.Text(row, "GameFontHighlightSmall", "LEFT", 380, 0, UI.CONTENT_W - 390)
   row:HookScript("OnEnter", function(self)
     if not self.itemID then return end

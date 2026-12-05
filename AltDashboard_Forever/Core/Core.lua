@@ -4,23 +4,38 @@ local L = ns.L
 
 ns.ADDON_ICON = "Interface\\AddOns\\AltDashboard_Forever\\media\\icon"ns.PREFIX = "|cff33ff99Alt Dashboard|r: "
 
--- Profession names (EN + FR) -> icon; everything else in the skill list is ignored
-ns.PROFESSIONS = {
-  Alchemy = "Trade_Alchemy", Alchimie = "Trade_Alchemy",
-  Blacksmithing = "Trade_BlackSmithing", Forge = "Trade_BlackSmithing",
-  Enchanting = "Trade_Engraving", Enchantement = "Trade_Engraving",
-  Engineering = "Trade_Engineering", ["Ingénierie"] = "Trade_Engineering",
-  Herbalism = "Spell_Nature_NatureTouchGrow", Herboristerie = "Spell_Nature_NatureTouchGrow",
-  Leatherworking = "INV_Misc_ArmorKit_17", ["Travail du cuir"] = "INV_Misc_ArmorKit_17",
-  Mining = "Trade_Mining", Minage = "Trade_Mining",
-  Skinning = "INV_Misc_Pelt_Wolf_01", ["Dépeçage"] = "INV_Misc_Pelt_Wolf_01",
-  Tailoring = "Trade_Tailoring", Couture = "Trade_Tailoring",
+-- Profession names in every client language -> icon; everything else in the skill list is ignored
+-- (skill line ID, icon, names: enUS frFR deDE esES/esMX ptBR itIT ruRU koKR zhCN zhTW)
+local PROFESSION_NAMES = {
+  { 171, "Trade_Alchemy", "Alchemy", "Alchimie", "Alchemie", "Alquimia", "Alchimia", "Алхимия", "연금술", "炼金术", "鍊金術" },
+  { 164, "Trade_BlackSmithing", "Blacksmithing", "Forge", "Schmiedekunst", "Herrería", "Ferraria", "Forgiatura", "Кузнечное дело", "대장기술", "锻造", "鍛造" },
+  { 333, "Trade_Engraving", "Enchanting", "Enchantement", "Verzauberkunst", "Encantamiento", "Encantamento", "Incantamento", "Наложение чар", "마법부여", "附魔" },
+  { 202, "Trade_Engineering", "Engineering", "Ingénierie", "Ingenieurskunst", "Ingeniería", "Engenharia", "Ingegneria", "Инженерное дело", "기계공학", "工程学", "工程學" },
+  { 182, "Spell_Nature_NatureTouchGrow", "Herbalism", "Herboristerie", "Kräuterkunde", "Herboristería", "Herborismo", "Erbalismo", "Травничество", "약초채집", "草药学", "草藥學" },
+  { 165, "INV_Misc_ArmorKit_17", "Leatherworking", "Travail du cuir", "Lederverarbeitung", "Peletería", "Couraria", "Conciatura", "Кожевничество", "가죽세공", "制皮", "製皮" },
+  { 186, "Trade_Mining", "Mining", "Minage", "Bergbau", "Minería", "Mineração", "Estrazione", "Горное дело", "채광", "采矿", "採礦" },
+  { 393, "INV_Misc_Pelt_Wolf_01", "Skinning", "Dépeçage", "Kürschnerei", "Desuello", "Esfolamento", "Scuoiatura", "Снятие шкур", "무두질", "剥皮", "剝皮" },
+  { 197, "Trade_Tailoring", "Tailoring", "Couture", "Schneiderei", "Sastrería", "Alfaiataria", "Sartoria", "Портняжное дело", "재봉술", "裁缝", "裁縫" },
 }
-ns.SECONDARY = {
-  Cooking = "INV_Misc_Food_15", Cuisine = "INV_Misc_Food_15",
-  ["First Aid"] = "Spell_Holy_SealOfSacrifice", Secourisme = "Spell_Holy_SealOfSacrifice",
-  Fishing = "Trade_Fishing", ["Pêche"] = "Trade_Fishing",
+local SECONDARY_NAMES = {
+  { 185, "INV_Misc_Food_15", "Cooking", "Cuisine", "Kochkunst", "Cocina", "Culinária", "Cucina", "Кулинария", "요리", "烹饪", "烹飪" },
+  { 129, "Spell_Holy_SealOfSacrifice", "First Aid", "Secourisme", "Erste Hilfe", "Primeros auxilios", "Primeiros Socorros", "Primo Soccorso", "Первая помощь", "응급치료", "急救" },
+  { 356, "Trade_Fishing", "Fishing", "Pêche", "Angeln", "Pesca", "Рыбная ловля", "낚시", "钓鱼", "釣魚" },
 }
+ns.PROFESSIONS, ns.SECONDARY, ns.SKILL_ICONS = {}, {}, {}
+local displayName = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName
+for list, names in pairs({ [ns.PROFESSIONS] = PROFESSION_NAMES, [ns.SECONDARY] = SECONDARY_NAMES }) do
+  for _, def in ipairs(names) do
+    local id, icon = def[1], def[2]
+    ns.SKILL_ICONS[id] = { list = list, icon = icon }
+    for i = 3, #def do list[def[i]] = icon end
+    -- the client's own name for the skill line, when it can tell it (covers any spelling variant)
+    if displayName then
+      local ok, name = pcall(displayName, id)
+      if ok and type(name) == "string" and name ~= "" then list[name] = icon end
+    end
+  end
+end
 
 -- Tracked cooldowns: spells (transmutes share one cooldown) and items
 ns.COOLDOWNS = {
@@ -214,10 +229,14 @@ function ns.GetTasks(c)
   return tasks
 end
 
+-- realm of a character, read from its GUID ("Player-<realm id>-<id>"): GetRealmName() can
+-- return an empty string on WoW Forever, the GUID always tells the realm apart
+function ns.RealmId(key) return key and key:match("^Player%-(%d+)%-") end
+
 function ns.VisibleChars()
-  local list, realm = {}, GetRealmName()
-  for _, c in pairs(ns.db.chars) do
-    if not ns.db.currentRealmOnly or c.realm == realm then list[#list + 1] = c end
+  local list, realm = {}, ns.RealmId(ns.me)
+  for key, c in pairs(ns.db.chars) do
+    if not ns.db.currentRealmOnly or ns.RealmId(c.key or key) == realm then list[#list + 1] = c end
   end
   table.sort(list, function(a, b)
     if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
@@ -263,6 +282,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
     db.sort = db.sort or "level"
     db.tab = db.tab or "overview"
     ns.ApplyLanguage(db.lang)
+    if db.theme == "blizzard" then ns.ApplyBlizzardTheme() end
   elseif event == "PLAYER_LOGIN" then
     ns.MAX_LEVEL = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or 60
     -- keyed by GUID: WoW Forever characters can share a first name
