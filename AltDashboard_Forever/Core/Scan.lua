@@ -18,9 +18,15 @@ local itemCooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCoo
 local itemCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 
 -- remaining seconds (GetTime based) -> epoch expiry, saved across characters
+-- GetTime() counts from the computer's boot: a cooldown started before a reboot comes back with
+-- its start pushed 2^32 ms (~49.7 days) into the future. Pull it back, and never exceed the duration.
+local WRAP = 4294967.296
 local function expiry(start, duration)
   if not start or not duration or start == 0 or duration <= 1.5 then return time() end
-  return time() + (start + duration - GetTime())
+  local now = GetTime()
+  if start > now then start = start - WRAP end
+  local left = math.max(0, math.min(duration, start + duration - now))
+  return time() + left
 end
 
 local function scanBasics(c)

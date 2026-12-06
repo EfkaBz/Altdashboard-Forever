@@ -281,6 +281,13 @@ f:SetScript("OnEvent", function(_, event, arg1)
     db.goldHistory = db.goldHistory or {}
     db.sort = db.sort or "level"
     db.tab = db.tab or "overview"
+    -- repair cooldowns saved ~49.7 days too far by the GetTime() wrap (fixed in Scan.lua)
+    local now = time()
+    for _, c in pairs(db.chars) do
+      for _, cd in pairs(c.cooldowns or {}) do
+        if cd.expires and cd.expires - now > 30 * 86400 then cd.expires = cd.expires - 4294967 end
+      end
+    end
     ns.ApplyLanguage(db.lang)
     if db.theme == "blizzard" then ns.ApplyBlizzardTheme() end
   elseif event == "PLAYER_LOGIN" then
