@@ -301,5 +301,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
     ns.InitInventory()
     ns.InitMinimapButton()
     ns.InitMini()
+    ns.InitCompartment()
+    ns.InitVersion()
   end
 end)

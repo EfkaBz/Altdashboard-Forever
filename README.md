@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.0-4FA3E8" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/version-1.4.0-4FA3E8" alt="Version 1.4.0">
   <img src="https://img.shields.io/badge/WoW-Forever-D8B46A" alt="WoW Forever">
   <img src="https://img.shields.io/badge/languages-EN%20%7C%20FR-3E6C9F" alt="English and French">
 </p>
@@ -79,6 +79,7 @@ Optional: install **QuestieDB** for the most complete quest item tooltips.
 | `/alts list` | Print your alts in the chat |
 | `/alts minimap` | Show or hide the minimap button |
 | `/alts quest <item>` | Show quest debug info for an item (link or ID) |
+| `/alts version [on\|off]` | Show the version, turn the new version alert on or off |
 | `/alts remove <Name>` | Remove a character |
 
 ## Author
