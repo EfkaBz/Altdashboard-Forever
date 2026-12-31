@@ -50,13 +50,18 @@
 - Gold per character and account total.
 - A history graph to follow your gold over time.
 
+### Books
+- The library books each character has collected, read from Books on map (Forever) when it is installed.
+
 ### Compact window
 - A small, movable window with the essentials, to keep open while you play.
 
 ### Interface
 - A custom, animated interface in the colors of WoW Forever: smooth open and close, sliding tabs, hover fades, animated bars.
+- Two themes: the custom look, or Blizzard Forever, the game's own interface.
 - English and French, switchable in game.
-- Minimap button (can be hidden).
+- Minimap button (can be hidden), an entry in the game's addon menu and a page in Options > AddOns.
+- An alert in the chat when a newer version is around.
 
 ## Installation
 
