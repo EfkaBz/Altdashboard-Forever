@@ -743,6 +743,7 @@ local function createBlizzardHeader(f)
   end
   local search = S.EditBox(f, 226, 20, L["Search items, recipes"])
   search:SetPoint("TOPRIGHT", -40, -34)
+  ns.BugButton(f):SetPoint("RIGHT", search, "LEFT", -14, 0)
   search:HookScript("OnTextChanged", searchChanged)
 end
 
@@ -788,6 +789,9 @@ local function create()
     search:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
     search:SetFrameLevel(bar:GetFrameLevel() + 5)
     search:HookScript("OnTextChanged", searchChanged)
+    local bug = ns.BugButton(f)
+    bug:SetPoint("RIGHT", search, "LEFT", -8, 0)
+    bug:SetFrameLevel(bar:GetFrameLevel() + 5)
 
     local rule = S.Rule(f, C.ring, 0.5)
     rule:SetPoint("TOPLEFT", 16, -49)

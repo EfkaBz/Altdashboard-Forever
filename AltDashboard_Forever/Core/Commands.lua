@@ -19,6 +19,8 @@ SlashCmdList.ALTDASHBOARD = function(msg)
     ns.UpdateMinimapButton()
   elseif cmd == "version" then
     ns.VersionCommand(rest:lower())
+  elseif cmd == "bug" then
+    ns.ReportBug()
   elseif cmd == "list" then
     for _, c in ipairs(ns.VisibleChars()) do
       local tasks = ns.GetTasks(c)
@@ -33,6 +35,6 @@ SlashCmdList.ALTDASHBOARD = function(msg)
     if ns.RemoveChar(ns.FindChar(rest) or "") then print(ns.PREFIX .. L["%s removed."]:format(rest))
     else print(ns.PREFIX .. L["Unknown character: %s"]:format(rest)) end
   else
-    print(ns.PREFIX .. L["/alts (window) | mini | search | reps | weekly | gold | list | minimap | version [on|off] | remove Name"])
+    print(ns.PREFIX .. L["/alts (window) | mini | search | reps | weekly | gold | list | minimap | version [on|off] | bug | remove Name"])
   end
 end

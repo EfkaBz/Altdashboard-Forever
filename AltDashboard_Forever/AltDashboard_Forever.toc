@@ -2,7 +2,7 @@
 ## Title: Alt Dashboard (Forever)
 ## Notes: One view of all your alts: level, professions, cooldowns, gold, reputations and lockouts
 ## Author: Daeler
-## Version: 1.4.0
+## Version: 1.4.1
 ## IconTexture: Interface\AddOns\AltDashboard_Forever\media\icon
 ## X-Category: Inventory
 ## Category: Daeler Addons
@@ -26,6 +26,7 @@ Core\Commands.lua
 
 # UI
 modules\UI.lua
+modules\Bug.lua
 modules\Dashboard.lua
 modules\Reputations.lua
 modules\Weekly.lua
